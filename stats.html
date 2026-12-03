@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src https://odsmrnirfzqcsgtzczny.supabase.co; base-uri 'none'; form-action 'none'">
+<title>Phold stats</title>
+<meta name="theme-color" content="#261a12">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<!-- Eammon's private stats (docs/stats-page.md). No data lives in this page: it asks the shop function for it with the
+     password, then keeps only a 12-hour session token, in this tab's sessionStorage. -->
+<style>
+:root {
+  --ground: #261a12; --ground-2: #312218; --ground-3: #3d2b1e;
+  --cream: #f3ead9; --cream-dim: #d8cbb5; --muted: #b9a88f;
+  --film: #f2a03d; --bad: #ff8a6b; --line: rgba(243, 234, 217, 0.14);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh; background: var(--ground);
+  background-image: radial-gradient(ellipse 120% 50% at 50% 0%, #3a2819 0%, var(--ground) 70%); background-repeat: no-repeat;
+  color: var(--cream); font: 15px/1.5 ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left));
+}
+main { max-width: 760px; margin: 0 auto; }
+a { color: var(--film); }
+button, input { font: inherit; }
+:focus-visible { outline: 2px solid var(--film); outline-offset: 3px; border-radius: 6px; }
+.brand { font-weight: 800; letter-spacing: 0.06em; font-size: 14px; }
+.brand b { color: var(--film); }
+
+#login { max-width: 340px; margin: 18vh auto 0; display: grid; gap: 12px; }
+#login input {
+  width: 100%; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--ground-2); color: var(--cream);
+}
+.btn {
+  padding: 12px 18px; border: 0; border-radius: 999px; background: var(--film); color: #1b120b; font-weight: 700; cursor: pointer;
+}
+.btn:disabled { opacity: 0.6; }
+.note { min-height: 1.5em; color: var(--muted); font-size: 14px; margin: 0; }
+.note.bad { color: var(--bad); }
+
+.top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+.top .grow { order: 3; flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; }
+.top .grow:empty { display: none; }
+#refresh { margin-left: auto; }
+.pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--ground-3); color: var(--cream-dim); white-space: nowrap; }
+.pill.live { color: #b9f2a3; }
+.ghost { background: none; border: 1px solid var(--line); color: var(--cream); padding: 8px 14px; border-radius: 999px; cursor: pointer; }
+.small { font-size: 13px; color: var(--muted); }
+
+.card { background: var(--ground-2); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px 16px; margin-bottom: 12px; }
+.card h2 { margin: 0 0 8px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--film); }
+.nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.nums.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.num b { display: block; font-size: 34px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.num span { display: block; font-size: 12px; color: var(--muted); }
+.num i { display: block; font-style: normal; font-size: 13px; color: var(--cream-dim); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.off { color: var(--muted); margin: 4px 0 0; }
+.err { color: var(--bad); font-size: 13px; margin: 8px 0 0; overflow-wrap: anywhere; }
+
+details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+summary { cursor: pointer; color: var(--cream-dim); font-size: 14px; }
+table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 14px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px 6px 4px 0; }
+td { padding: 5px 6px 5px 0; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: break-word; }
+td.r, th.r { text-align: right; padding: 5px 0 5px 12px; white-space: nowrap; }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+[hidden] { display: none !important; }
+@media (min-width: 640px) { .num b { font-size: 42px; } }
+</style>
+</head>
+<body>
+<main>
+  <form id="login" autocomplete="on" hidden>
+    <div class="brand"><b>PHOLD</b> STATS</div>
+    <input id="password" type="password" name="password" autocomplete="current-password" placeholder="Password" required aria-label="Password">
+    <button class="btn" type="submit">Open</button>
+    <p class="note" id="login-note" role="status"></p>
+  </form>
+
+  <div id="stats" hidden>
+    <div class="top">
+      <div class="brand"><b>PHOLD</b> STATS</div>
+      <div class="grow" id="version"></div>
+      <button class="ghost" id="refresh" type="button">Refresh</button>
+    </div>
+    <div id="cards"></div>
+    <div class="foot">
+      <span class="small" id="updated"></span>
+      <a href="#" id="logout">Log out</a>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const endpoint = "https://odsmrnirfzqcsgtzczny.supabase.co/functions/v1/shop/stats";
+  const tokenKey = "phold-stats-session";
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get() { try { return sessionStorage.getItem(tokenKey); } catch { return null; } },
+    set(v) { try { sessionStorage.setItem(tokenKey, v); } catch {} },
+    clear() { try { sessionStorage.removeItem(tokenKey); } catch {} },
+  };
+
+  // Every value goes in as text, never as markup.
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "class") node.className = v; else if (k === "text") node.textContent = v; else node.setAttribute(k, v);
+    }
+    for (const child of children.flat()) if (child !== null && child !== undefined && child !== false) node.append(child instanceof Node ? child : String(child));
+    return node;
+  }
+
+  const int = new Intl.NumberFormat();
+  const n = (v) => (typeof v === "number" ? int.format(v) : "–");
+  const regions = (() => { try { return new Intl.DisplayNames(["en"], { type: "region" }); } catch { return null; } })();
+  const country = (code) => { try { return code && code !== "?" ? regions?.of(code) ?? code : "Unknown"; } catch { return code; } };
+  const money = (amount, currency) => {
+    try { return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amount); } catch { return `${amount} ${currency}`; }
+  };
+  const moneyList = (byCurrency, minor) => {
+    const parts = Object.entries(byCurrency || {}).filter(([, v]) => v).map(([c, v]) => money(minor ? v / 100 : v, c));
+    return parts.length ? parts.join(" · ") : "";
+  };
+  const date = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "–");
+  const dayLabel = (day) => (day ? new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) : "Latest");
+  const stateName = (s) => ({ READY_FOR_DISTRIBUTION: "Live", READY_FOR_SALE: "Live", WAITING_FOR_REVIEW: "Waiting for review", IN_REVIEW: "In review",
+    PENDING_DEVELOPER_RELEASE: "Approved", PENDING_APPLE_RELEASE: "Approved", ACCEPTED: "Approved", REJECTED: "Rejected", DEVELOPER_REJECTED: "Pulled",
+    PREPARE_FOR_SUBMISSION: "Draft", READY_FOR_REVIEW: "Ready to submit", PROCESSING_FOR_DISTRIBUTION: "Processing" })[s] ||
+    String(s || "").toLowerCase().replace(/_/g, " ");
+
+  const num = (value, label, extra) => el("div", { class: "num" }, el("b", { text: n(value) }), el("span", { text: label }), extra ? el("i", { text: extra }) : null);
+  const pct = (value, label, extra) => el("div", { class: "num" }, el("b", { text: typeof value === "number" ? `${value.toFixed(value === 100 ? 0 : 2)}%` : "–" }),
+                                        el("span", { text: label }), extra ? el("i", { text: extra }) : null);
+  const card = (title, ...body) => el("section", { class: "card" }, el("h2", { text: title }), ...body);
+  const off = (text) => el("p", { class: "off", text });
+  const err = (text) => (text ? el("p", { class: "err", text }) : null);
+  const table = (heads, rows) => el("table", {},
+    el("thead", {}, el("tr", {}, heads.map((h, i) => el("th", { class: i && h.endsWith(" ") ? "r" : null, text: h.trim() })))),
+    el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c, i) => el("td", { class: i && heads[i].endsWith(" ") ? "r" : null }, c))))));
+  const more = (title, content) => el("details", {}, el("summary", { text: title }), content);
+
+  function render(s) {
+    // The version line.
+    const v = $("version");
+    v.replaceChildren();
+    for (const ver of s.version?.versions || []) {
+      const live = ["READY_FOR_DISTRIBUTION", "READY_FOR_SALE"].includes(ver.state);
+      v.append(el("span", { class: `pill${live ? " live" : ""}`, text: `${ver.version} · ${stateName(ver.state)}` }));
+    }
+
+    const cards = [];
+    const a = s.apple || {};
+    if (!a.connected) {
+      cards.push(card("Downloads", off("Apple data not connected")));
+    } else {
+      cards.push(card("Downloads",
+        a.latest ? el("div", { class: "nums" }, num(a.latest.downloads, dayLabel(a.latestDay)), num(a.d7.downloads, "7 days"), num(a.d30.downloads, "30 days")) : null,
+        a.d7 ? el("p", { class: "small", text: `7 days: ${n(a.d7.redownloads)} re-downloads · ${n(a.d7.updates)} updates` }) : null,
+        a.missingDays?.length ? el("p", { class: "small", text: `Not out yet from Apple: ${a.missingDays.map(dayLabel).join(", ")}` }) : null,
+        err(a.error),
+        a.fortnight?.byCountry?.length ? more("Countries, 14 days", table(["Country", "Downloads ", "In-app "],
+          a.fortnight.byCountry.map((c) => [country(c.country), n(c.downloads), n(c.iap)]))) : null));
+      cards.push(card("In-app sales",
+        a.latest ? el("div", { class: "nums" }, num(a.latest.iap, dayLabel(a.latestDay), moneyList(a.latest.proceeds)),
+                                                num(a.d7.iap, "7 days", moneyList(a.d7.proceeds)), num(a.d30.iap, "30 days", moneyList(a.d30.proceeds))) : null,
+        a.fortnight?.bySku?.filter((x) => x.kind !== "download").length ? more("By product, 14 days", table(["Product", "Units ", "Proceeds "],
+          a.fortnight.bySku.filter((x) => x.kind !== "download").map((x) => [x.title || x.sku, n(x.units), moneyList(x.proceeds) || "–"]))) : null));
+    }
+
+    const o = s.orders || {};
+    if (o.periods) {
+      const p = o.periods;
+      const countries = Object.entries(p.d30.countries).sort((x, y) => y[1] - x[1]);
+      cards.push(card("Print orders",
+        el("div", { class: "nums" }, num(p.today.orders, "Today", moneyList(p.today.revenue, true)), num(p.d7.orders, "7 days", moneyList(p.d7.revenue, true)),
+                                     num(p.d30.orders, "30 days", moneyList(p.d30.revenue, true))),
+        el("p", { class: "small", text: `30 days: ${n(p.d30.rolls)} rolls · ${n(p.d30.prints)} prints · ${n(p.d30.products)} products · ` +
+                                        `${n(p.d30.creator)} creator · ${n(p.d30.beta)} beta · ${n(p.d30.test)} test` }),
+        countries.length ? more("Countries, 30 days", table(["Country", "Orders "], countries.map(([c, k]) => [country(c), n(k)]))) : null,
+        o.creators?.length ? more(`Creator orders (${o.creators.length})`, table(["Creator", "Date", "Country", "Lab cost "],
+          o.creators.map((c) => [el("span", {}, c.creator || "–", el("br"), el("span", { class: "small", text: c.code + (c.live ? "" : " · test") })),
+                                 date(c.at), country(c.country), c.labCost ? money(c.labCost.amount, c.labCost.currency) : "–"]))) : null));
+    } else {
+      cards.push(card("Print orders", err(o.error || "Couldn't read the orders")));
+    }
+
+    const x = s.sentry || {};
+    if (!x.connected) {
+      cards.push(card("Crashes", off("Sentry not connected")));
+    } else {
+      cards.push(card("Crash-free users",
+        x.h24 ? el("div", { class: "nums two" }, pct(x.h24.crashFreeUsers, "24 hours", x.h24.users !== null ? `${n(x.h24.users)} users` : ""),
+                                                 pct(x.d7.crashFreeUsers, "7 days", x.d7.users !== null ? `${n(x.d7.users)} users` : "")) : null,
+        x.newIssues ? el("div", { class: "nums two" }, num(x.newIssues.h24, "New issues, 24 h"), num(x.newIssues.d7, "New issues, 7 d")) : null,
+        err(x.error),
+        x.issues?.length ? more("New this week", table(["Issue", "Events ", "Users "],
+          x.issues.map((i) => [el("span", {}, i.link && /^https:\/\/[a-z0-9.-]*sentry\.io\//.test(i.link) ? el("a", { href: i.link, rel: "noreferrer", target: "_blank", text: i.title }) : i.title,
+                                  el("br"), el("span", { class: "small", text: `${i.id}${i.unhandled ? " · crash" : ""} · ${date(i.firstSeen)}` })),
+                               n(i.events), n(i.users)]))) : null));
+    }
+    $("cards").replaceChildren(...cards);
+    $("updated").textContent = `Updated ${new Date(s.generatedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
+  }
+
+  function show(which) {
+    $("login").hidden = which !== "login";
+    $("stats").hidden = which !== "stats";
+    if (which === "login") $("password").focus();
+  }
+
+  async function ask(body) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", credentials: "omit",
+                                             referrerPolicy: "no-referrer", body: JSON.stringify({ ...body, todayStart: today.toISOString() }) });
+    const reply = await response.json().catch(() => ({}));
+    return { status: response.status, reply };
+  }
+
+  function loggedOut(message, bad) {
+    store.clear();
+    $("cards").replaceChildren();
+    $("version").replaceChildren();
+    $("login-note").textContent = message || "";
+    $("login-note").classList.toggle("bad", !!bad);
+    show("login");
+  }
+
+  async function refresh() {
+    const token = store.get();
+    if (!token) return loggedOut();
+    const button = $("refresh");
+    button.disabled = true;
+    button.textContent = "…";
+    try {
+      const { status, reply } = await ask({ token });
+      if (status === 401) return loggedOut("Session ended. Log in again.");
+      if (status === 429) return loggedOut("Too many tries. Wait 15 minutes.", true);
+      if (status !== 200) throw new Error();
+      render(reply);
+      show("stats");
+    } catch {
+      $("updated").textContent = "Couldn't refresh. Try again.";
+      show("stats");
+    } finally {
+      button.disabled = false;
+      button.textContent = "Refresh";
+    }
+  }
+
+  $("login").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const field = $("password");
+    const button = $("login").querySelector("button");
+    if (!field.value) return;
+    button.disabled = true;
+    $("login-note").classList.remove("bad");
+    $("login-note").textContent = "Opening…";
+    try {
+      const { status, reply } = await ask({ password: field.value });
+      if (status === 200 && reply.token) {
+        field.value = "";
+        store.set(reply.token);
+        $("login-note").textContent = "";
+        render(reply);
+        show("stats");
+      } else {
+        $("login-note").textContent = status === 429 ? "Too many tries. Wait 15 minutes." : status === 401 ? "Wrong password." : "Something went wrong. Try again.";
+        $("login-note").classList.add("bad");
+        field.select();
+      }
+    } catch {
+      $("login-note").textContent = "No connection. Try again.";
+      $("login-note").classList.add("bad");
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("refresh").addEventListener("click", refresh);
+  $("logout").addEventListener("click", (event) => { event.preventDefault(); loggedOut(); });
+
+  if (store.get()) { show("stats"); refresh(); } else show("login");
+})();
+</script>
+</body>
+</html>
